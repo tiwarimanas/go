@@ -1,0 +1,582 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cinema Pro Focus</title>
+    
+    <!-- Font: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Icons -->
+    <link href="https://fonts.googleapis.com/icon?family=Material+Icons+Round" rel="stylesheet">
+    <!-- Fabric.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/fabric.js/5.3.1/fabric.min.js"></script>
+
+    <style>
+        :root {
+            --bg-app: #ffffff;
+            --bg-sidebar: #f9fafb;
+            --text-main: #111827;
+            --text-sub: #6b7280;
+            --accent: #000000;
+            --accent-inv: #ffffff;
+            --control-bg: #ffffff;
+            --border: #e5e7eb;
+        }
+
+        [data-theme="dark"] {
+            --bg-app: #000000;
+            --bg-sidebar: #0a0a0a;
+            --text-main: #ffffff;
+            --text-sub: #9ca3af;
+            --accent: #ffffff;
+            --accent-inv: #000000;
+            --control-bg: #111111;
+            --border: #333333;
+        }
+
+        * { box-sizing: border-box; outline: none; -webkit-tap-highlight-color: transparent; }
+        
+        body {
+            margin: 0;
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-app);
+            color: var(--text-main);
+            height: 100vh;
+            display: flex;
+            overflow: hidden;
+        }
+
+        /* --- Layout --- */
+        #app-root {
+            width: 100%;
+            height: 100%;
+            display: flex;
+            background: var(--bg-app);
+            position: relative;
+        }
+
+        /* Video Stage */
+        .stage {
+            flex: 1;
+            position: relative;
+            background: #000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+        }
+
+        video { width: 100%; height: 100%; object-fit: contain; }
+
+        /* Upload Placeholder */
+        .upload-ui {
+            position: absolute; inset: 0;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            background: var(--bg-app); z-index: 10;
+        }
+        .btn-black {
+            background: var(--accent); color: var(--accent-inv);
+            border: none; padding: 10px 20px; border-radius: 6px;
+            font-weight: 600; font-size: 0.9rem; cursor: pointer;
+            display: flex; align-items: center; gap: 8px;
+            margin-top: 15px; transition: opacity 0.2s;
+        }
+        .btn-black:hover { opacity: 0.8; }
+
+        /* --- Standard Control Layer (Windowed Mode) --- */
+        .controls-layer {
+            position: absolute;
+            bottom: 20px; left: 20px; right: 20px;
+            display: flex; justify-content: center;
+            z-index: 50;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+            pointer-events: none;
+        }
+        
+        .stage:hover .controls-layer { opacity: 1; pointer-events: auto; }
+
+        .control-pill {
+            background: var(--control-bg);
+            border: 1px solid var(--border);
+            padding: 12px 20px;
+            border-radius: 12px;
+            width: 100%;
+            max-width: 800px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.3);
+            display: flex; flex-direction: column; gap: 8px;
+        }
+
+        .seek-wrapper { display: flex; align-items: center; gap: 12px; font-size: 0.8rem; font-weight: 500; font-variant-numeric: tabular-nums; }
+        
+        input[type=range] { -webkit-appearance: none; width: 100%; background: transparent; cursor: pointer; }
+        input[type=range]::-webkit-slider-runnable-track { height: 4px; background: var(--border); border-radius: 2px; }
+        input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; height: 12px; width: 12px; background: var(--accent); border-radius: 50%; margin-top: -4px; }
+
+        .btn-row { display: flex; justify-content: space-between; align-items: center; }
+        .group { display: flex; align-items: center; gap: 10px; }
+        .icon-btn { background: transparent; border: none; color: var(--text-main); padding: 6px; border-radius: 6px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+        .icon-btn:hover { background: var(--border); }
+        .material-icons-round { font-size: 20px; }
+        
+        /* --- Sidebar --- */
+        .sidebar {
+            width: 320px;
+            background: var(--bg-sidebar);
+            border-left: 1px solid var(--border);
+            display: flex; flex-direction: column;
+            transition: width 0.3s ease;
+            overflow: hidden;
+            z-index: 40;
+        }
+        .sidebar.collapsed { width: 0; border: none; }
+
+        .tabs { display: flex; border-bottom: 1px solid var(--border); }
+        .tab { flex: 1; padding: 12px; text-align: center; font-size: 0.85rem; font-weight: 600; color: var(--text-sub); cursor: pointer; background: transparent; border: none; }
+        .tab:hover { color: var(--text-main); }
+        .tab.active { color: var(--accent); border-bottom: 2px solid var(--accent); }
+
+        .panel { display: none; flex: 1; flex-direction: column; padding: 15px; overflow-y: auto; }
+        .panel.active { display: flex; }
+
+        .task-input { width: 100%; padding: 10px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg-app); color: var(--text-main); margin-bottom: 15px; font-family: 'Inter'; }
+        .task-item { display: flex; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 0.9rem; cursor: pointer; }
+        .task-item.done { text-decoration: line-through; opacity: 0.5; }
+        .checkbox { width: 16px; height: 16px; border: 2px solid var(--text-sub); border-radius: 4px; margin-right: 10px; }
+        .task-item.done .checkbox { background: var(--accent); border-color: var(--accent); }
+
+        .timer-box { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+        .time-big { font-size: 3.5rem; font-weight: 700; margin-bottom: 15px; font-variant-numeric: tabular-nums; }
+        .btn-sec { background: transparent; border: 1px solid var(--border); color: var(--text-main); padding: 8px 16px; border-radius: 6px; font-size: 0.85rem; font-weight: 600; cursor: pointer; }
+
+        #panel-sketch { padding: 0; background: var(--bg-sidebar); }
+        .toolbar { padding: 8px; display: flex; gap: 8px; justify-content: center; border-bottom: 1px solid var(--border); background: var(--bg-sidebar); }
+        .tool { width: 28px; height: 28px; border-radius: 4px; border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; cursor: pointer; color: var(--text-main); }
+        .tool.active { background: var(--accent); color: var(--accent-inv); border-color: var(--accent); }
+        .canvas-area { flex: 1; background: var(--bg-app); position: relative; overflow: hidden; }
+
+        /* --- FULLSCREEN SPECIFIC STYLES --- */
+        
+        .fs-overlay {
+            display: none; /* Hidden normally */
+            position: absolute;
+            color: rgba(255,255,255,0.8);
+            font-size: 0.85rem;
+            font-weight: 600;
+            background: rgba(0,0,0,0.6);
+            padding: 5px 12px;
+            border-radius: 4px;
+            pointer-events: none;
+            z-index: 60;
+            font-variant-numeric: tabular-nums;
+            font-family: 'Inter', sans-serif;
+        }
+
+        /* Bottom Overlays */
+        #fs-time { bottom: 20px; left: 20px; }
+        #fs-speed { bottom: 20px; right: 20px; }
+
+        /* Top Right Timer Overlay */
+        #fs-timer { 
+            top: 20px; 
+            right: 20px; 
+            background: rgba(0,0,0,0.8);
+            border: 1px solid rgba(255,255,255,0.2);
+        }
+
+        /* Logic: 
+           1. App must be in fullscreen.
+           2. Sidebar controls hide.
+           3. Bottom overlays show.
+           4. Timer overlay only shows if 'active' class is added via JS. 
+        */
+        
+        #app-root:fullscreen .controls-layer { display: none !important; }
+        #app-root:fullscreen .sidebar { display: none !important; }
+        
+        #app-root:fullscreen #fs-time, 
+        #app-root:fullscreen #fs-speed { display: block; }
+
+        #app-root:fullscreen #fs-timer.active { display: block; }
+        
+        #app-root:fullscreen { cursor: none; }
+        #app-root:fullscreen.user-moving { cursor: default; }
+
+    </style>
+</head>
+<body data-theme="dark">
+
+<div id="app-root">
+
+    <!-- Video Stage -->
+    <div class="stage" id="stage">
+        
+        <!-- Upload -->
+        <div id="upload-ui" class="upload-ui">
+            <h2 style="margin-bottom: 5px;">Cinema Pro</h2>
+            <p style="color: var(--text-sub); font-size: 0.9rem;">Focus & Performance</p>
+            <input type="file" id="file-input" accept="video/*" hidden>
+            <button class="btn-black" onclick="document.getElementById('file-input').click()">
+                <span class="material-icons-round">folder_open</span> Open Video
+            </button>
+        </div>
+
+        <video id="main-video" playsinline></video>
+
+        <!-- FULLSCREEN OVERLAYS -->
+        <div id="fs-time" class="fs-overlay">0:00:00 / 0:00:00</div>
+        <div id="fs-speed" class="fs-overlay">Speed: 1.0x</div>
+        <div id="fs-timer" class="fs-overlay">Focus: 25:00</div>
+
+        <!-- WINDOWED MODE CONTROL PILL -->
+        <div class="controls-layer" id="controls">
+            <div class="control-pill">
+                <div class="seek-wrapper">
+                    <span id="curr-time">0:00:00</span>
+                    <input type="range" id="seek-bar" value="0" min="0" step="0.1">
+                    <span id="dur-time">0:00:00</span>
+                </div>
+
+                <div class="btn-row">
+                    <div class="group">
+                        <button class="icon-btn" id="play-btn"><span class="material-icons-round">play_arrow</span></button>
+                        <button class="icon-btn" onclick="skip(-10)"><span class="material-icons-round">replay_10</span></button>
+                        <button class="icon-btn" onclick="skip(10)"><span class="material-icons-round">forward_10</span></button>
+                        
+                        <div style="font-size:0.8rem; font-weight:600; color:var(--text-sub); margin-left:10px;">
+                            Speed <input type="number" id="speed-input" value="1.0" step="0.1" min="0.1" max="3.0" style="width:40px; border:none; background:transparent; color:var(--text-main); font-family:inherit; font-weight:700;">
+                        </div>
+                    </div>
+
+                    <div class="group">
+                        <button class="icon-btn" id="theme-btn"><span class="material-icons-round">light_mode</span></button>
+                        <button class="icon-btn" id="sidebar-toggle"><span class="material-icons-round">view_sidebar</span></button>
+                        <button class="icon-btn" id="fs-btn"><span class="material-icons-round">fullscreen</span></button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Sidebar -->
+    <div class="sidebar" id="sidebar">
+        <div class="tabs">
+            <button class="tab active" onclick="setTab('notes')">Checklist</button>
+            <button class="tab" onclick="setTab('timer')">Focus</button>
+            <button class="tab" onclick="setTab('sketch')">Sketch</button>
+        </div>
+
+        <div id="panel-notes" class="panel active">
+            <input type="text" id="todo-in" class="task-input" placeholder="Add task...">
+            <div id="todo-list"></div>
+        </div>
+
+        <div id="panel-timer" class="panel">
+            <div class="timer-box">
+                <div id="timer-disp" class="time-big">25:00</div>
+                <div class="group">
+                    <button id="timer-btn" class="btn-black">Start</button>
+                    <button id="timer-rst" class="btn-sec">Reset</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="panel-sketch" class="panel">
+            <div class="toolbar">
+                <div class="tool active" id="t-move" onclick="setMode('move')"><span class="material-icons-round" style="font-size:16px">open_with</span></div>
+                <div class="tool" id="t-pen" onclick="setMode('pen')"><span class="material-icons-round" style="font-size:16px">edit</span></div>
+                <input type="color" id="ink-col" value="#ffffff" onchange="updateBrush()" style="width:28px;height:28px;border:none;background:none;padding:0;cursor:pointer">
+                <div class="tool" onclick="clearBoard()"><span class="material-icons-round" style="font-size:16px">delete</span></div>
+            </div>
+            <div class="canvas-area" id="c-area">
+                <canvas id="c"></canvas>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<script>
+    /* --- KEYBOARD SHORTCUTS --- */
+    document.addEventListener('keydown', (e) => {
+        if(!loaded) return;
+
+        if(document.activeElement.tagName === 'INPUT') return;
+
+        switch(e.code) {
+            case 'Space':
+                e.preventDefault();
+                togglePlay();
+                break;
+            case 'ArrowLeft':
+                e.preventDefault();
+                skip(-10);
+                break;
+            case 'ArrowRight':
+                e.preventDefault();
+                skip(10);
+                break;
+            case 'ArrowUp':
+                if(document.fullscreenElement) {
+                    e.preventDefault();
+                    changeSpeed(0.1);
+                }
+                break;
+            case 'ArrowDown':
+                if(document.fullscreenElement) {
+                    e.preventDefault();
+                    changeSpeed(-0.1);
+                }
+                break;
+        }
+    });
+
+    /* --- AUTO-HIDE CURSOR (Fullscreen) --- */
+    let mouseTimer;
+    const appRoot = document.getElementById('app-root');
+    appRoot.addEventListener('mousemove', () => {
+        if(document.fullscreenElement) {
+            appRoot.classList.add('user-moving');
+            clearTimeout(mouseTimer);
+            mouseTimer = setTimeout(() => {
+                appRoot.classList.remove('user-moving');
+            }, 3000);
+        }
+    });
+
+    /* --- THEME --- */
+    const themeBtn = document.getElementById('theme-btn');
+    let isDark = true;
+    
+    themeBtn.addEventListener('click', () => {
+        isDark = !isDark;
+        document.body.setAttribute('data-theme', isDark ? 'dark' : 'light');
+        themeBtn.innerHTML = isDark 
+            ? '<span class="material-icons-round">light_mode</span>' 
+            : '<span class="material-icons-round">dark_mode</span>';
+        
+        const bg = isDark ? '#000000' : '#ffffff';
+        const ink = isDark ? '#ffffff' : '#000000';
+        if(canvas) {
+            canvas.setBackgroundColor(bg, canvas.renderAll.bind(canvas));
+            document.getElementById('ink-col').value = ink;
+            updateBrush();
+        }
+    });
+
+    /* --- VIDEO --- */
+    const video = document.getElementById('main-video');
+    const playBtn = document.getElementById('play-btn');
+    const uploadUi = document.getElementById('upload-ui');
+    const fsTime = document.getElementById('fs-time');
+    let loaded = false;
+
+    document.getElementById('file-input').addEventListener('change', (e) => {
+        if(e.target.files[0]) {
+            video.src = URL.createObjectURL(e.target.files[0]);
+            video.load();
+            loaded = true;
+            uploadUi.style.display = 'none';
+            video.play();
+            updatePlay();
+        }
+    });
+
+    function togglePlay() {
+        if(!loaded) return;
+        video.paused ? video.play() : video.pause();
+        updatePlay();
+    }
+    
+    function updatePlay() {
+        playBtn.innerHTML = video.paused 
+            ? '<span class="material-icons-round">play_arrow</span>' 
+            : '<span class="material-icons-round">pause</span>';
+    }
+    video.addEventListener('click', togglePlay);
+    playBtn.addEventListener('click', togglePlay);
+    window.skip = (v) => { if(loaded) video.currentTime += v; };
+
+    /* TIME FORMATTING (HH:MM:SS) */
+    function fmt(s) {
+        if(isNaN(s)) return "0:00:00";
+        let h = Math.floor(s / 3600);
+        let m = Math.floor((s % 3600) / 60);
+        let sec = Math.floor(s % 60);
+        return `${h}:${m<10?'0'+m:m}:${sec<10?'0'+sec:sec}`;
+    }
+
+    const seek = document.getElementById('seek-bar');
+    const tC = document.getElementById('curr-time');
+    const tD = document.getElementById('dur-time');
+
+    video.addEventListener('timeupdate', () => {
+        const t = video.currentTime;
+        const d = video.duration;
+        if(d) seek.value = (t/d)*100;
+        
+        const timeStr = `${fmt(t)} / ${fmt(d)}`;
+        tC.innerText = fmt(t);
+        tD.innerText = fmt(d);
+        fsTime.innerText = timeStr;
+    });
+
+    seek.addEventListener('input', (e) => {
+        if(loaded) video.currentTime = (e.target.value/100)*video.duration;
+    });
+
+    /* SPEED LOGIC */
+    const speedInput = document.getElementById('speed-input');
+    const fsSpeed = document.getElementById('fs-speed');
+
+    speedInput.addEventListener('change', (e) => {
+        let val = parseFloat(e.target.value);
+        if(val < 0.1) val = 0.1;
+        if(val > 3.0) val = 3.0;
+        video.playbackRate = val;
+        fsSpeed.innerText = `Speed: ${val.toFixed(1)}x`;
+    });
+
+    function changeSpeed(delta) {
+        let newRate = video.playbackRate + delta;
+        newRate = Math.round(newRate * 10) / 10;
+        if(newRate < 0.1) newRate = 0.1;
+        if(newRate > 3.0) newRate = 3.0;
+        video.playbackRate = newRate;
+        speedInput.value = newRate;
+        fsSpeed.innerText = `Speed: ${newRate.toFixed(1)}x`;
+    }
+
+    /* --- LAYOUT --- */
+    const sidebar = document.getElementById('sidebar');
+
+    document.getElementById('fs-btn').addEventListener('click', () => {
+        if(!document.fullscreenElement) appRoot.requestFullscreen();
+        else document.exitFullscreen();
+    });
+
+    document.getElementById('sidebar-toggle').addEventListener('click', () => {
+        sidebar.classList.toggle('collapsed');
+        setTimeout(resizeFabric, 350);
+    });
+
+    window.setTab = (id) => {
+        document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+        event.target.classList.add('active');
+        document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+        document.getElementById('panel-'+id).classList.add('active');
+        if(id==='sketch') setTimeout(resizeFabric, 50);
+    };
+
+    /* --- CHECKLIST --- */
+    const tInp = document.getElementById('todo-in');
+    const tList = document.getElementById('todo-list');
+    tInp.addEventListener('keypress', (e) => {
+        if(e.key === 'Enter' && tInp.value.trim()) {
+            const d = document.createElement('div');
+            d.className = 'task-item';
+            d.innerHTML = `<div class="checkbox"></div><span>${tInp.value}</span>`;
+            d.onclick = () => d.classList.toggle('done');
+            tList.prepend(d);
+            tInp.value = '';
+        }
+    });
+
+    /* --- TIMER WITH FULLSCREEN OVERLAY --- */
+    let tInt, tS=1500, tR=false;
+    const tDisplay = document.getElementById('timer-disp');
+    const tButton = document.getElementById('timer-btn');
+    const fsTimerOverlay = document.getElementById('fs-timer');
+
+    function tick() {
+        let m=Math.floor(tS/60), s=tS%60;
+        const timeString = `${m<10?'0'+m:m}:${s<10?'0'+s:s}`;
+        
+        // Update Sidebar
+        tDisplay.innerText = timeString;
+        // Update Overlay
+        fsTimerOverlay.innerText = "Focus: " + timeString;
+    }
+
+    tButton.addEventListener('click', () => {
+        if(tR) { 
+            // Pause
+            clearInterval(tInt); 
+            tR=false; 
+            tButton.innerText="Start";
+            fsTimerOverlay.classList.remove('active'); // Hide Overlay
+        } else {
+            // Start
+            tInt = setInterval(() => { 
+                if(tS>0){
+                    tS--; 
+                    tick();
+                } else {
+                    clearInterval(tInt); 
+                    tR=false; 
+                    fsTimerOverlay.classList.remove('active');
+                } 
+            }, 1000);
+            tR=true; 
+            tButton.innerText="Pause";
+            fsTimerOverlay.classList.add('active'); // Show Overlay
+        }
+    });
+    
+    document.getElementById('timer-rst').addEventListener('click', () => {
+        clearInterval(tInt); 
+        tR=false; 
+        tS=1500; 
+        tick(); 
+        tButton.innerText="Start";
+        fsTimerOverlay.classList.remove('active'); // Hide Overlay
+    });
+
+    /* --- SKETCHPAD --- */
+    const canvas = new fabric.Canvas('c', { isDrawingMode: false, backgroundColor: '#000000' });
+    const cArea = document.getElementById('c-area');
+
+    function resizeFabric() {
+        if(cArea.clientWidth > 0) {
+            canvas.setWidth(cArea.clientWidth);
+            canvas.setHeight(cArea.clientHeight);
+            const bg = document.body.getAttribute('data-theme')==='dark' ? '#000000' : '#ffffff';
+            canvas.setBackgroundColor(bg, canvas.renderAll.bind(canvas));
+        }
+    }
+    window.addEventListener('resize', resizeFabric);
+
+    window.setMode = (m) => {
+        document.getElementById('t-move').classList.remove('active');
+        document.getElementById('t-pen').classList.remove('active');
+        if(m==='pen') {
+            document.getElementById('t-pen').classList.add('active');
+            canvas.isDrawingMode = true;
+            canvas.discardActiveObject();
+            canvas.requestRenderAll();
+        } else {
+            document.getElementById('t-move').classList.add('active');
+            canvas.isDrawingMode = false;
+        }
+    };
+    
+    window.updateBrush = () => {
+        const c = document.getElementById('ink-col').value;
+        canvas.freeDrawingBrush = new fabric.PencilBrush(canvas);
+        canvas.freeDrawingBrush.color = c;
+        canvas.freeDrawingBrush.width = 3;
+    };
+    window.clearBoard = () => {
+        canvas.clear();
+        const bg = document.body.getAttribute('data-theme')==='dark' ? '#000000' : '#ffffff';
+        canvas.setBackgroundColor(bg, canvas.renderAll.bind(canvas));
+    };
+
+    updateBrush();
+    setMode('move');
+
+</script>
+</body>
+</html>
